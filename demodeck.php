@@ -3,7 +3,7 @@
  * Plugin Name: DemoDeck
  * Plugin URI: https://github.com/rsmith4321/demodeck
  * Description: Automatically generates a beautiful, full-screen, responsive iframe previewer and a central hub page to show off your website themes. Includes drag-and-drop ordering.
- * Version: 2.2.1
+ * Version: 2.2.2
  * Author: Shoreline Web Designs
  * Author URI: https://shorelinewebdesigns.com/
  * Text Domain: demodeck
@@ -13,6 +13,9 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
+
+// Used as the asset version for cache-busting on every enqueue.
+define( 'DEMODECK_VERSION', '2.2.2' );
 
 // -----------------------------------------------------------------------------
 // 1. REUSABLE FUNCTION TO CREATE THE HUB PAGE
@@ -499,6 +502,21 @@ function demodeck_render_preview_page() {
 			}
 		}
 
+		// This is a standalone document that exit()s before wp_head() /
+		// wp_footer() ever run, so we enqueue our assets and then print ONLY our
+		// own handles inline below (scoped by handle so we don't pull in the
+		// active theme's styles/scripts). The admin-chosen colors ride in as CSS
+		// variables via wp_add_inline_style().
+		wp_register_style( 'demodeck-previewer', plugins_url( 'assets/css/previewer.css', __FILE__ ), array(), DEMODECK_VERSION );
+		wp_enqueue_style( 'demodeck-previewer' );
+		wp_add_inline_style( 'demodeck-previewer', sprintf(
+			':root{--demodeck-topbar-bg:%s;--demodeck-topbar-text:%s;}',
+			esc_attr( $topbar_bg ),
+			esc_attr( $topbar_text )
+		) );
+		wp_register_script( 'demodeck-previewer', plugins_url( 'assets/js/previewer.js', __FILE__ ), array(), DEMODECK_VERSION, true );
+		wp_enqueue_script( 'demodeck-previewer' );
+
 		?>
 		<!DOCTYPE html>
 		<html <?php language_attributes(); ?>>
@@ -509,21 +527,7 @@ function demodeck_render_preview_page() {
 				<meta name="robots" content="noindex, nofollow" />
 			<?php endif; ?>
 			<title><?php echo esc_html( $title . ' - ' . $site_name ); ?></title>
-			<style>
-				body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #e5e7eb; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-				#stp-previewer-wrapper { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
-				.stp-topbar { height: 60px; background: <?php echo esc_attr( $topbar_bg ); ?>; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); color: <?php echo esc_attr( $topbar_text ); ?>; flex-shrink: 0; }
-				.stp-demo-dropdown { padding: 8px 12px; font-size: 15px; font-weight: 600; color: #374151; background-color: #f9fafb; border: 1px solid #d1d5db; border-radius: 6px; cursor: pointer; max-width: 250px; }
-				.stp-demo-dropdown optgroup { font-weight: 700; color: #111827; }
-				.stp-demo-dropdown option { font-weight: normal; color: #374151; }
-				.stp-device-toggles { display: flex; gap: 15px; }
-				.stp-btn { background: none; border: none; cursor: pointer; color: <?php echo esc_attr( $topbar_text ); ?>; opacity: 0.5; padding: 5px; transition: opacity 0.2s; }
-				.stp-btn:hover, .stp-btn.active { opacity: 1; }
-				.stp-close a { color: <?php echo esc_attr( $topbar_text ); ?>; opacity: 0.7; display: flex; align-items: center; transition: opacity 0.2s; }
-				.stp-close a:hover { opacity: 1; color: #ef4444; }
-				.stp-iframe-container { flex-grow: 1; display: flex; justify-content: center; align-items: flex-start; overflow: hidden; }
-				#stp-iframe { width: 100%; height: 100%; background: #fff; transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1); border: none; }
-			</style>
+			<?php wp_print_styles( 'demodeck-previewer' ); ?>
 		</head>
 		<body>
 			<div id="stp-previewer-wrapper">
@@ -554,23 +558,7 @@ function demodeck_render_preview_page() {
 					<iframe id="stp-iframe" src="<?php echo esc_url( $demo_url ); ?>" title="<?php echo esc_attr( $title ); ?>"></iframe>
 				</div>
 			</div>
-			<script>
-				document.addEventListener('DOMContentLoaded', function() {
-					const buttons = document.querySelectorAll('.stp-btn');
-					const iframe = document.getElementById('stp-iframe');
-					buttons.forEach(button => {
-						button.addEventListener('click', function() {
-							buttons.forEach(btn => btn.classList.remove('active'));
-							this.classList.add('active');
-							iframe.style.width = this.getAttribute('data-width');
-						});
-					});
-					const demoSelector = document.getElementById('stp-demo-selector');
-					if (demoSelector) {
-						demoSelector.addEventListener('change', function() { window.location.href = this.value; });
-					}
-				});
-			</script>
+			<?php wp_print_scripts( 'demodeck-previewer' ); ?>
 		</body>
 		</html>
 		<?php
@@ -630,13 +618,24 @@ function demodeck_hub_shortcode( $atts ) {
 		return '<p>' . esc_html__( 'No demo sites found for this category.', 'demodeck' ) . '</p>';
 	}
 
-	$button_bg = get_option( 'demodeck_button_bg', '#2563eb' );
-	$button_text = get_option( 'demodeck_button_text', '#ffffff' );
+	// Enqueue the grid stylesheet and feed the admin-chosen button colors in as
+	// CSS variables. The inline block is added once even if the shortcode appears
+	// multiple times on the same page.
+	wp_enqueue_style( 'demodeck-hub', plugins_url( 'assets/css/hub.css', __FILE__ ), array(), DEMODECK_VERSION );
+	static $hub_colors_added = false;
+	if ( ! $hub_colors_added ) {
+		wp_add_inline_style( 'demodeck-hub', sprintf(
+			':root{--demodeck-button-bg:%s;--demodeck-button-text:%s;}',
+			esc_attr( get_option( 'demodeck_button_bg', '#2563eb' ) ),
+			esc_attr( get_option( 'demodeck_button_text', '#ffffff' ) )
+		) );
+		$hub_colors_added = true;
+	}
 
 	ob_start();
 	?>
-	<div class="sdp-hub-wrapper" style="max-width: 1200px; margin: 0 auto; padding: 20px 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-		<div class="sdp-demo-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 30px;">
+	<div class="sdp-hub-wrapper">
+		<div class="sdp-demo-grid">
 			<?php foreach ( $demos as $demo ) : ?>
 				<div class="sdp-demo-card">
 					<?php if ( has_post_thumbnail( $demo->ID ) ) : ?>
@@ -652,16 +651,6 @@ function demodeck_hub_shortcode( $atts ) {
 			<?php endforeach; ?>
 		</div>
 	</div>
-	<style>
-		.sdp-demo-card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; text-align: center; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); transition: transform 0.2s ease, box-shadow 0.2s ease; display: flex; flex-direction: column; justify-content: space-between; min-height: 200px; }
-		.sdp-demo-card:hover { transform: translateY(-5px); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); border-color: #cbd5e1; }
-		.sdp-demo-thumbnail { margin-bottom: 20px; overflow: hidden; border-radius: 8px; }
-		.sdp-demo-thumbnail img { width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block; transition: transform 0.3s ease; }
-		.sdp-demo-card:hover .sdp-demo-thumbnail img { transform: scale(1.05); }
-		.sdp-demo-title { margin: 0 0 20px 0; font-size: 20px; color: #1f2937; font-weight: 600; }
-		.sdp-demo-btn { display: inline-block; background: <?php echo esc_attr( $button_bg ); ?> !important; color: <?php echo esc_attr( $button_text ); ?> !important; text-decoration: none; padding: 12px 24px; border-radius: 6px; font-weight: 500; transition: filter 0.2s; }
-		.sdp-demo-btn:hover { filter: brightness(0.85); color: <?php echo esc_attr( $button_text ); ?>; }
-	</style>
 	<?php
 	return ob_get_clean();
 }
@@ -752,56 +741,25 @@ add_action( 'admin_enqueue_scripts', 'demodeck_enqueue_sortable_script' );
 function demodeck_enqueue_sortable_script( $hook ) {
 	global $post_type;
 	if ( $hook === 'edit.php' && $post_type === 'demo_site' ) {
-		wp_enqueue_script( 'jquery-ui-sortable' );
+		wp_enqueue_script(
+			'demodeck-admin-sortable',
+			plugins_url( 'assets/js/admin-sortable.js', __FILE__ ),
+			array( 'jquery', 'jquery-ui-sortable' ),
+			DEMODECK_VERSION,
+			true
+		);
+		// Hand the AJAX endpoint + reorder nonce to the script.
+		wp_localize_script( 'demodeck-admin-sortable', 'demodeckSort', array(
+			'ajaxurl' => admin_url( 'admin-ajax.php' ),
+			'nonce'   => wp_create_nonce( 'demodeck_sort_nonce' ),
+		) );
+		wp_enqueue_style(
+			'demodeck-admin-sortable',
+			plugins_url( 'assets/css/admin-sortable.css', __FILE__ ),
+			array(),
+			DEMODECK_VERSION
+		);
 	}
-}
-
-add_action( 'admin_footer-edit.php', 'demodeck_sortable_js' );
-function demodeck_sortable_js() {
-	global $post_type;
-	if ( $post_type !== 'demo_site' ) return;
-	?>
-	<script type="text/javascript">
-	jQuery(document).ready(function($) {
-		$('table.wp-list-table #the-list').sortable({
-			items: 'tr',
-			cursor: 'move',
-			axis: 'y',
-			helper: function(e, tr) {
-				var $originals = tr.children();
-				var $helper = tr.clone();
-				$helper.children().each(function(index) {
-					$(this).width($originals.eq(index).width());
-				});
-				return $helper;
-			},
-			update: function(e, ui) {
-				var postIDs = $(this).sortable('toArray', { attribute: 'id' });
-				var sortedIDs = postIDs.map(function(id) { return id.replace('post-', ''); });
-
-				$.ajax({
-					url: ajaxurl,
-					type: 'POST',
-					data: {
-						action: 'demodeck_update_post_order',
-						order: sortedIDs,
-						security: '<?php echo esc_html( wp_create_nonce("demodeck_sort_nonce") ); ?>'
-					},
-					success: function() {
-						$('#the-list tr').css('transition', 'background-color 0.5s').css('background-color', '#f0f6fc');
-						setTimeout(function(){ $('#the-list tr').css('background-color', 'transparent'); }, 500);
-					}
-				});
-			}
-		});
-	});
-	</script>
-	<style>
-		table.wp-list-table #the-list tr { cursor: grab; }
-		table.wp-list-table #the-list tr:active { cursor: grabbing; }
-		.ui-sortable-helper { box-shadow: 0 5px 15px rgba(0,0,0,0.15); background: #fff !important; display: table; }
-	</style>
-	<?php
 }
 
 add_action( 'wp_ajax_demodeck_update_post_order', 'demodeck_save_drag_drop_order' );

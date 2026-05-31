@@ -1,0 +1,14 @@
+/* DemoDeck drag-and-drop reordering on the Demo Sites list table. */
+table.wp-list-table #the-list tr {
+	cursor: grab;
+}
+
+table.wp-list-table #the-list tr:active {
+	cursor: grabbing;
+}
+
+.ui-sortable-helper {
+	box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
+	background: #fff !important;
+	display: table;
+}

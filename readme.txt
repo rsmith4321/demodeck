@@ -3,7 +3,7 @@ Contributors: rsmith4321
 Tags: demo previewer, website demos, iframe preview, portfolio, showcase
 Requires at least: 5.0
 Tested up to: 7.0
-Stable tag: 2.2.1
+Stable tag: 2.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,9 @@ Because your demo pages load your actual live websites inside an iframe, allowin
 4. Simple drag-and-drop admin sorting.
 
 == Changelog ==
+
+= 2.2.2 =
+* **Compliance:** All CSS and JavaScript is now loaded through the standard WordPress enqueue system (wp_enqueue_style / wp_enqueue_script) instead of inline tags. Dynamic brand colors are injected with wp_add_inline_style and the admin sorting nonce via wp_localize_script. No functional or visual changes.
 
 = 2.2.1 =
 * Compatibility: marked as tested up to WordPress 7.0.
